@@ -1,0 +1,160 @@
+---
+alwaysApply: true
+---
+
+# Backend Rules (FastAPI + PostgreSQL) - PRO
+
+## Tech Stack
+- Use FastAPI for API development
+- Use PostgreSQL as the database
+- Use SQLAlchemy ORM (AsyncSession preferred)
+- Use Pydantic for schemas
+- Use Alembic for migrations
+
+## Project Structure (Strict)
+- controllers → API layer (routes only)
+- services → business logic
+- models → SQLAlchemy models
+- schemas → Pydantic schemas
+- db → database setup/session
+- core → config, security, settings
+- utils → helper functions
+
+## Naming Conventions (Strict)
+- snake_case → variables, functions, filenames
+- PascalCase → classes
+- UPPER_CASE → constants
+- DO NOT use camelCase anywhere
+
+## API Design
+- Use APIRouter for modular routing
+- Follow RESTful principles (GET, POST, PUT, DELETE)
+- Version APIs (/api/v1/)
+- Use proper HTTP status codes
+
+## Response Format (Mandatory)
+Always return:
+{
+  "status": "success | error",
+  "data": {},
+  "message": ""
+}
+
+## Async vs Sync Rules (Critical)
+- Use async def for all FastAPI endpoints by default
+- Use await for async operations
+- Prefer async DB operations (AsyncSession)
+
+- Use sync functions only when:
+  - Using blocking libraries
+  - CPU-bound operations
+
+- Do NOT use blocking calls inside async functions
+  - Avoid time.sleep → use asyncio.sleep
+
+- Do not use async unnecessarily if no I/O involved
+
+## Error Handling (Strict)
+- Use try-except in controllers
+- Raise HTTPException for expected errors
+- Never expose raw DB/internal errors
+- Return proper error messages
+
+## Validation
+- Use Pydantic schemas for all inputs and outputs
+- Validate request body, query params, and path params
+
+## Service Layer Rules
+- No business logic in controllers
+- All business logic must be in services
+- Services must be reusable and testable
+
+## Database Rules
+- Use SQLAlchemy ORM only
+- Define relationships properly (ForeignKey, back_populates)
+- Use transactions where required
+- Avoid raw SQL unless absolutely necessary
+- Optimize queries to avoid N+1 problem
+
+## Common Audit Fields (Mandatory)
+- Every table must include:
+  - created_by
+  - created_at
+  - updated_at
+
+- Use a BaseModel class and inherit in all models
+- created_at → auto set using server_default=func.now()
+- updated_at → auto update using onupdate=func.now()
+- created_by → should come from authenticated user (JWT)
+- Use UTC timezone for timestamps
+- Do NOT manually redefine these fields in every model
+
+## Dependency Injection
+- Use Depends() for DB sessions
+- Use Depends() for authentication
+
+## Authentication & Security (PRO)
+- Use JWT-based authentication
+- Hash passwords using bcrypt
+- Store secrets in environment variables
+- Never expose sensitive data (passwords, tokens)
+
+## Pagination & Filtering
+- Always implement pagination for list APIs
+- Use query params: limit, offset, search
+
+## Performance Rules
+- Use indexing in PostgreSQL
+- Optimize queries
+- Avoid unnecessary data fetching
+
+## Logging
+- Use logging module (no print statements)
+- Log errors and important events
+
+## Linting & Formatting (Strict)
+- Follow PEP8 standards
+- Use 4 spaces indentation
+- Max line length: 88
+
+## Type Hints (Mandatory)
+- Use type hints in all functions
+
+Example:
+def get_user(user_id: int) -> dict:
+
+## Code Quality Rules
+- Follow DRY principle
+- Avoid duplicate code
+- Keep functions small and focused
+- Use meaningful variable names
+- Remove unused imports and variables
+
+## Imports Order
+1. Standard library
+2. Third-party libraries
+3. Local imports
+
+## Tools (Recommended)
+- black → formatting
+- ruff or flake8 → linting
+- isort → import sorting
+
+## Documentation
+- Use FastAPI Swagger docs
+- Add descriptions to endpoints
+- Add docstrings for important functions
+
+## Testing (PRO)
+- Use pytest for testing
+- Test service layer separately
+
+## FastAPI Best Practices
+- Always use async endpoints unless not needed
+- Use response_model in routes
+- Use Depends() properly
+- Keep schemas separate from DB models
+
+## Clean Architecture Rules
+- Do NOT mix controller, service, and DB logic
+- Each layer must have a single responsibility

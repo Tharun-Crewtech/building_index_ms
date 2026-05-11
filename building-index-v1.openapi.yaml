@@ -1,0 +1,76 @@
+openapi: 3.0.3
+
+# Slice of SaaS routes for Module 1 — Building Index (+ minimal auth/session for integration).
+# Resolves transitive components/parameters/schemas from ../../openapi/saas-api-v1.yaml when bundled.
+#
+# Bundle (recommended before codegen): from repo root
+#   npx @redocly/cli bundle docs/module-01-building-index/openapi/building-index-v1.openapi.yaml -o docs/module-01-building-index/openapi/building-index-v1.bundled.yaml
+#
+# Canonical monolith spec (source of merge truth): ../../openapi/saas-api-v1.yaml
+
+info:
+  title: Property Ops SaaS — Module 1 Building Index (API slice)
+  description: |
+    Includes organizations, buildings, config, spaces, setup draft, building tenants,
+    tenant detail/transition, and parking entitlements (allocate/release).
+    Also includes SaaS auth token exchange / refresh / logout and **`/me`** for JWT context — see **system-architecture** auth split against Onboarding UM.
+
+    Frozen contract (prose): ../contracts/building-index-v1.md
+  version: 1.1.0
+  license:
+    name: Proprietary
+    url: https://tenant.invalid/internal-license-placeholder
+
+servers:
+  - url: https://api.example.com
+    description: SaaS gateway (tenant/subdomain routing per platform policy)
+
+paths:
+  # --- Minimal SaaS auth & session context (implement or stub until UM exchange is wired) ---
+  /api/v1/auth/sessions/from-onboarding-token:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1auth~1sessions~1from-onboarding-token
+  /api/v1/auth/token:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1auth~1token
+  /api/v1/auth/logout:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1auth~1logout
+  /api/v1/me:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1me
+  /api/v1/me/active-building:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1me~1active-building
+
+  # --- Module #1 ---
+  /api/v1/organizations:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1organizations
+  /api/v1/organizations/{organizationId}:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1organizations~1{organizationId}
+  /api/v1/buildings:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings
+  /api/v1/buildings/{buildingId}:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}
+  /api/v1/buildings/{buildingId}/config:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1config
+  /api/v1/buildings/{buildingId}/spaces:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1spaces
+  /api/v1/buildings/{buildingId}/spaces/{spaceId}:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1spaces~1{spaceId}
+  "/api/v1/buildings/{buildingId}/spaces:bulkUpsert":
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1spaces:bulkUpsert
+  /api/v1/buildings/{buildingId}/setup-draft:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1setup-draft
+  /api/v1/buildings/{buildingId}/tenants:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1tenants
+  /api/v1/tenants/{tenantId}:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1tenants~1{tenantId}
+  "/api/v1/tenants/{tenantId}:transition":
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1tenants~1{tenantId}:transition
+  /api/v1/buildings/{buildingId}/parking/entitlements:
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1parking~1entitlements
+  "/api/v1/buildings/{buildingId}/parking/entitlements:allocate":
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1parking~1entitlements:allocate
+  "/api/v1/buildings/{buildingId}/parking/entitlements:release":
+    $ref: ../../openapi/saas-api-v1.yaml#/paths/~1api~1v1~1buildings~1{buildingId}~1parking~1entitlements:release
+
+components:
+  securitySchemes:
+    SaaSAccessToken:
+      $ref: ../../openapi/saas-api-v1.yaml#/components/securitySchemes/SaaSAccessToken

@@ -1,0 +1,1 @@
+{"sessionId": "8600e8", "runId": "backend-mdc-audit", "hypothesisId": "H1", "location": "app/main.py:response_envelope_audit", "message": "Response envelope audit", "data": {"path": "/api/v1/login", "status_code": 404, "has_envelope": false}, "timestamp": 1777983350208}

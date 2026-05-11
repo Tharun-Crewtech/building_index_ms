@@ -1,0 +1,2173 @@
+openapi: 3.0.3
+info:
+  title: Property Ops SaaS — Module 1 Building Index (API slice)
+  description: |
+    Includes organizations, buildings, config, spaces, setup draft, building tenants,
+    tenant detail/transition, and parking entitlements (allocate/release).
+    Also includes SaaS auth token exchange / refresh / logout and **`/me`** for JWT context — see **system-architecture** auth split against Onboarding UM.
+
+    Frozen contract (prose): ../contracts/building-index-v1.md
+  version: 1.1.0
+  license:
+    name: Proprietary
+    url: https://tenant.invalid/internal-license-placeholder
+servers:
+  - url: https://api.example.com
+    description: SaaS gateway (tenant/subdomain routing per platform policy)
+paths:
+  /api/v1/auth/sessions/from-onboarding-token:
+    post:
+      tags:
+        - auth
+      operationId: saas_exchangeOnboardingAssertion
+      summary: Exchange Onboarding-signed assertion for SaaS access + refresh tokens
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/XCorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FromOnboardingTokenRequest'
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/auth/token:
+    post:
+      tags:
+        - auth
+      operationId: saas_refreshTokens
+      summary: Rotate SaaS access token using SaaS refresh token only
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Tokens rotated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenEnvelope'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+        - auth
+      operationId: saas_logout
+      summary: Invalidate refresh/session family on SaaS
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+                  nullable: true
+      responses:
+        '204':
+          description: Logged out
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/me:
+    get:
+      tags:
+        - iam
+      operationId: saas_getMe
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/XCorrelationId'
+      responses:
+        '200':
+          description: Current principal + grants
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - iam
+      operationId: saas_patchMeProfile
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchMeRequest'
+      responses:
+        '200':
+          description: Updated user snippet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSnippet'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/me/active-building:
+    patch:
+      tags:
+        - iam
+      operationId: saas_patchActiveBuilding
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActiveBuildingRequest'
+      responses:
+        '200':
+          description: Active workspace updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveBuildingResponse'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/organizations:
+    get:
+      tags:
+        - organizations
+      operationId: saas_listOrganizations
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - hasMore
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrganizationSummary'
+                  nextCursor:
+                    type: string
+                    nullable: true
+                  hasMore:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - organizations
+      operationId: saas_postOrganization
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - organizationId
+                properties:
+                  organizationId:
+                    $ref: '#/components/schemas/OrganizationId'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/organizations/{organizationId}:
+    patch:
+      tags:
+        - organizations
+      operationId: saas_patchOrganization
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/organizationPath'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchOrganizationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationSummary'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings:
+    get:
+      tags:
+        - buildings
+      operationId: saas_listBuildings
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - hasMore
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BuildingSummary'
+                  nextCursor:
+                    type: string
+                    nullable: true
+                  hasMore:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - buildings
+      operationId: saas_postBuilding
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBuildingRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - buildingId
+                  - configVersion
+                properties:
+                  buildingId:
+                    $ref: '#/components/schemas/Uuid'
+                  configVersion:
+                    type: integer
+                    format: int64
+                    minimum: 0
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    get:
+      tags:
+        - buildings
+      operationId: saas_getBuilding
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildingDetail'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - buildings
+      operationId: saas_patchBuilding
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchBuildingRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildingDetail'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/config:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    get:
+      tags:
+        - buildings
+      operationId: saas_getBuildingConfig
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildingConfigResponse'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    put:
+      tags:
+        - buildings
+      operationId: saas_putBuildingConfig
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IfMatchConfig'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildingConfigPayload'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildingConfigResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/spaces:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    get:
+      tags:
+        - buildings
+      operationId: saas_listSpaces
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - name: floorId
+          in: query
+          schema:
+            $ref: '#/components/schemas/UuidNullable'
+        - name: floorName
+          in: query
+          schema:
+            type: string
+        - name: blockId
+          in: query
+          schema:
+            type: string
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - hasMore
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SpaceRow'
+                  nextCursor:
+                    type: string
+                    nullable: true
+                  hasMore:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - buildings
+      operationId: saas_postSpace
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpaceRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  spaceId:
+                    $ref: '#/components/schemas/Uuid'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/spaces/{spaceId}:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+      - $ref: '#/components/parameters/spacePath'
+    patch:
+      tags:
+        - buildings
+      operationId: saas_patchSpace
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchSpaceRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceRow'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - buildings
+      operationId: saas_deleteSpace
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '204':
+          description: Archived (soft delete)
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/spaces:bulkUpsert:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    post:
+      tags:
+        - buildings
+      operationId: saas_bulkUpsertSpaces
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertSpacesRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkUpsertSpacesResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/setup-draft:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    get:
+      tags:
+        - buildings
+      operationId: saas_getBuildingSetupDraft
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupDraftResponse'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    put:
+      tags:
+        - buildings
+      operationId: saas_putBuildingSetupDraft
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+        - $ref: '#/components/parameters/IfMatchEtagOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildingSetupDraft'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupDraftResponse'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - buildings
+      operationId: saas_deleteBuildingSetupDraft
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '204':
+          description: Draft cleared
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/tenants:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    get:
+      tags:
+        - tenancy
+      operationId: saas_listTenants
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - hasMore
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TenantSummary'
+                  nextCursor:
+                    type: string
+                    nullable: true
+                  hasMore:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - tenancy
+      operationId: saas_postTenant
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTenantRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - tenantId
+                  - onboardingState
+                properties:
+                  tenantId:
+                    $ref: '#/components/schemas/Uuid'
+                  onboardingState:
+                    type: string
+                    enum:
+                      - DRAFT
+                      - IN_REVIEW
+                      - OPERATIONAL
+                      - SUSPENDED
+                      - VACATED
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/tenants/{tenantId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    get:
+      tags:
+        - tenancy
+      operationId: saas_getTenant
+      security:
+        - SaaSAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDetail'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - tenancy
+      operationId: saas_patchTenant
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchTenantRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDetail'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/tenants/{tenantId}:transition:
+    post:
+      tags:
+        - tenancy
+      operationId: saas_transitionTenant
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantTransitionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - onboardingState
+                  - version
+                properties:
+                  onboardingState:
+                    type: string
+                  version:
+                    type: integer
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/parking/entitlements:
+    parameters:
+      - $ref: '#/components/parameters/buildingPath'
+    get:
+      tags:
+        - parking
+      operationId: saas_getParkingEntitlements
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+        - name: tenantId
+          in: query
+          required: false
+          description: When omitted, returns building-level parking rollup (all tenants); when set, narrows to that tenant
+          schema:
+            $ref: '#/components/schemas/UuidNullable'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingEntitlementsEnvelope'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/parking/entitlements:allocate:
+    post:
+      tags:
+        - parking
+      operationId: saas_parkingAllocate
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/buildingPath'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingAllocateRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingEntitlementsEnvelope'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/v1/buildings/{buildingId}/parking/entitlements:release:
+    post:
+      tags:
+        - parking
+      operationId: saas_parkingRelease
+      security:
+        - SaaSAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/buildingPath'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingReleaseRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingEntitlementsEnvelope'
+        default:
+          $ref: '#/components/responses/DefaultError'
+components:
+  securitySchemes:
+    SaaSAccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        SaaS product access token (minted only after valid Onboarding assertion exchange
+        or refresh_token grant). Not the Onboarding assertion itself.
+  parameters:
+    XRequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    XCorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      schema:
+        type: string
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Required for critical mutations (see api-reference); ASCII 1-128 chars
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        nullable: true
+    organizationPath:
+      name: organizationId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/OrganizationId'
+    buildingPath:
+      name: buildingId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    IfMatchConfig:
+      name: If-Match
+      in: header
+      required: true
+      description: Must equal current configVersion (quoted string per HTTP semantics)
+      schema:
+        type: string
+    spacePath:
+      name: spaceId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    IfMatchEtagOptional:
+      name: If-Match
+      in: header
+      required: false
+      schema:
+        type: string
+  schemas:
+    FromOnboardingTokenRequest:
+      type: object
+      required:
+        - assertion
+      properties:
+        assertion:
+          type: string
+          maxLength: 8192
+        deviceLabel:
+          type: string
+          maxLength: 128
+          nullable: true
+    Problem:
+      type: object
+      required:
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              pointer:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+    Uuid:
+      type: string
+      format: uuid
+    UserSnippet:
+      type: object
+      required:
+        - id
+        - email
+        - displayName
+        - category
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        category:
+          type: string
+          enum:
+            - PROPERTY
+            - BUILDING
+            - TENANT
+        status:
+          type: string
+          enum:
+            - INVITED
+            - ACTIVE
+            - DISABLED
+            - PASSWORD_RESET_REQUIRED
+          description: Omitted in some token responses; preferred on full session bootstrap.
+    TokenEnvelope:
+      type: object
+      required:
+        - accessToken
+        - tokenType
+        - expiresInSeconds
+        - refreshToken
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresInSeconds:
+          type: integer
+        refreshToken:
+          type: string
+        refreshExpiresInSeconds:
+          type: integer
+          nullable: true
+        tokenTypeRefresh:
+          type: string
+          nullable: true
+        mustChangePassword:
+          type: boolean
+        user:
+          $ref: '#/components/schemas/UserSnippet'
+    RefreshTokenRequest:
+      type: object
+      required:
+        - grantType
+        - refreshToken
+      properties:
+        grantType:
+          type: string
+          enum:
+            - refresh_token
+        refreshToken:
+          type: string
+    FbacFeature:
+      description: |
+        Capability / module key (**varies per SaaS tenant**). **Not an exhaustive frozen enum:** onboarding may enable a subset (or extend with future platform keys).
+        • **Canonical wire source:** **`GET /api/v1/permissions/catalog`** — every returned **`feature`** is valid for that tenant (`catalogSource`=**`TENANT_STORE`** rows from IAM DB, otherwise **`PLATFORM_DEFAULT`** = reference list from SPA **`FBAC_FEATURES`**, `permissions/fbac.ts`).
+        • **Validators** for **`PermissionEntry`**, **`FeatureGrant`**, and **`featureActionOverrides`** must reject unknown **`feature`** keys for **that** tenant (**422**) based on **the same resolution logic** as the catalog endpoint — never a hard-coded static list baked only into gateways.
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: ^[A-Z][A-Z0-9_]*$
+      example: GATE_CHECK
+    FbacActionKey:
+      description: |
+        Action checkbox key under one **feature**. Valid values are **those listed** for that **`feature`** on the tenant’s **`GET …/permissions/catalog`** row (**dynamic**).
+        Implementation usually seeds verbs from SPA **`FEATURE_ACTION_REGISTRY`** (`permissions/fbac.ts`) then filters by onboarding for that tenant — but **authority** remains the catalog payload, not a client-side enumeration.
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: ^[A-Z][A-Z0-9_]*$
+      example: VIEW
+    FeatureGrant:
+      type: object
+      required:
+        - feature
+        - actions
+      properties:
+        feature:
+          $ref: '#/components/schemas/FbacFeature'
+        actions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/FbacActionKey'
+          description: Subset of actions allowed for **feature** (see permission catalog).
+    BuildingScopeRow:
+      type: object
+      required:
+        - buildingId
+      properties:
+        buildingId:
+          $ref: '#/components/schemas/Uuid'
+        roleHints:
+          type: array
+          items:
+            type: string
+    UuidNullable:
+      type: string
+      format: uuid
+      nullable: true
+    MeResponse:
+      type: object
+      required:
+        - user
+        - featureGrants
+        - buildingScopes
+        - effectivePolicyVersion
+      properties:
+        user:
+          type: object
+          required:
+            - id
+            - email
+            - displayName
+            - category
+            - status
+            - mustChangePassword
+          properties:
+            id:
+              $ref: '#/components/schemas/Uuid'
+            email:
+              type: string
+              format: email
+            displayName:
+              type: string
+            category:
+              type: string
+            status:
+              type: string
+              enum:
+                - INVITED
+                - ACTIVE
+                - DISABLED
+                - PASSWORD_RESET_REQUIRED
+            mustChangePassword:
+              type: boolean
+        featureGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureGrant'
+        buildingScopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/BuildingScopeRow'
+        activeBuildingId:
+          $ref: '#/components/schemas/UuidNullable'
+        effectivePolicyVersion:
+          type: integer
+    PatchMeRequest:
+      type: object
+      minProperties: 1
+      properties:
+        displayName:
+          type: string
+          nullable: true
+        locale:
+          type: string
+          pattern: ^[a-z]{2}-[A-Z]{2}$
+          nullable: true
+    ActiveBuildingRequest:
+      type: object
+      properties:
+        buildingId:
+          $ref: '#/components/schemas/UuidNullable'
+    ActiveBuildingResponse:
+      type: object
+      properties:
+        activeBuildingId:
+          $ref: '#/components/schemas/UuidNullable'
+        effectivePolicyVersion:
+          type: integer
+    OrganizationId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: Canonical UUID or legacy demo id (bootstrap may map to UUID)
+    OrganizationSummary:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/OrganizationId'
+        name:
+          type: string
+    CreateOrganizationRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    PatchOrganizationRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    BuildingSummary:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/OrganizationId'
+        name:
+          type: string
+        code:
+          type: string
+          nullable: true
+        lifecycleState:
+          type: string
+        configVersion:
+          type: integer
+          format: int64
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    BuildingAddress:
+      type: object
+      required:
+        - line1
+        - city
+        - state
+        - pincode
+      properties:
+        line1:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        pincode:
+          type: string
+    CreateBuildingRequest:
+      type: object
+      required:
+        - organizationId
+        - name
+        - timezone
+        - address
+        - buildingType
+      properties:
+        organizationId:
+          $ref: '#/components/schemas/OrganizationId'
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        code:
+          type: string
+          maxLength: 32
+          nullable: true
+        timezone:
+          type: string
+        address:
+          $ref: '#/components/schemas/BuildingAddress'
+        buildingType:
+          type: string
+          enum:
+            - SINGLE_BLOCK
+            - MULTI_BLOCK
+    BuildingDetail:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/OrganizationId'
+        name:
+          type: string
+        code:
+          type: string
+          nullable: true
+        lifecycleState:
+          type: string
+        configVersion:
+          type: integer
+          format: int64
+        timezone:
+          type: string
+        buildingType:
+          type: string
+          enum:
+            - SINGLE_BLOCK
+            - MULTI_BLOCK
+        address:
+          $ref: '#/components/schemas/BuildingAddress'
+        propertyDisplayType:
+          type: string
+          nullable: true
+        facilityCount:
+          type: integer
+          nullable: true
+        parkingSlotTotal:
+          type: integer
+          nullable: true
+        setupComplete:
+          type: boolean
+        isActive:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    BuildingAddressPatch:
+      type: object
+      minProperties: 1
+      properties:
+        line1:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        pincode:
+          type: string
+          nullable: true
+    PatchBuildingRequest:
+      type: object
+      minProperties: 1
+      properties:
+        organizationId:
+          $ref: '#/components/schemas/OrganizationId'
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        code:
+          type: string
+          nullable: true
+        lifecycleState:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+          nullable: true
+        buildingType:
+          type: string
+          enum:
+            - SINGLE_BLOCK
+            - MULTI_BLOCK
+          nullable: true
+        address:
+          $ref: '#/components/schemas/BuildingAddressPatch'
+          nullable: true
+        propertyDisplayType:
+          type: string
+          nullable: true
+        facilityCount:
+          type: integer
+          nullable: true
+        parkingSlotTotal:
+          type: integer
+          nullable: true
+        setupComplete:
+          type: boolean
+          nullable: true
+        isActive:
+          type: boolean
+          nullable: true
+    GateDef:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        kind:
+          type: string
+    FloorDef:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+        sortOrder:
+          type: integer
+    FacilityDef:
+      type: object
+      additionalProperties: true
+    ParkingZoneMaster:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        capacity:
+          type: integer
+        kind:
+          type: string
+    StructuralFloorWritable:
+      type: object
+      required:
+        - floorName
+        - totalArea
+      properties:
+        floorName:
+          type: string
+        totalArea:
+          type: number
+          minimum: 0
+    SpaceSegmentRead:
+      type: object
+      properties:
+        spaceCode:
+          type: string
+        blockId:
+          type: string
+        floor:
+          type: string
+        areaSft:
+          type: number
+        tenantId:
+          $ref: '#/components/schemas/UuidNullable'
+        tenantStatus:
+          type: string
+          nullable: true
+          enum:
+            - ACTIVE
+            - FIT_OUT
+        occupancyPurpose:
+          type: string
+          nullable: true
+          enum:
+            - TENANT
+            - BUILDING_OFFICE
+            - UNALLOCATED
+        sourceAllocationId:
+          $ref: '#/components/schemas/UuidNullable'
+    StructuralFloorRead:
+      allOf:
+        - $ref: '#/components/schemas/StructuralFloorWritable'
+        - type: object
+          properties:
+            spaceSegments:
+              type: array
+              items:
+                $ref: '#/components/schemas/SpaceSegmentRead'
+    OccupiedFloorRowDef:
+      type: object
+      required:
+        - rowId
+        - floorName
+        - area
+        - occupied
+        - comments
+      properties:
+        rowId:
+          type: string
+          maxLength: 128
+        floorName:
+          type: string
+        area:
+          type: number
+          minimum: 0
+        occupied:
+          type: string
+          enum:
+            - TENANT
+            - SOLD
+            - UNSOLD
+            - FITOUTS
+        comments:
+          type: string
+    BuildingBlockRead:
+      type: object
+      required:
+        - blockId
+        - blockName
+        - targetBuiltUpSft
+        - numberOfFloors
+        - parkingCount
+        - commonAreas
+        - structuralFloors
+        - occupiedRows
+        - totalSft
+      properties:
+        blockId:
+          type: string
+          maxLength: 128
+        blockName:
+          type: string
+        targetBuiltUpSft:
+          type: number
+          minimum: 0
+        numberOfFloors:
+          type: integer
+          minimum: 0
+        parkingCount:
+          type: integer
+          minimum: 0
+        commonAreas:
+          type: boolean
+        structuralFloors:
+          type: array
+          items:
+            $ref: '#/components/schemas/StructuralFloorRead'
+        occupiedRows:
+          type: array
+          items:
+            $ref: '#/components/schemas/OccupiedFloorRowDef'
+        totalSft:
+          type: number
+          minimum: 0
+    ParkingMasterZoneDef:
+      type: object
+      required:
+        - zoneId
+        - name
+        - totalCapacity
+      properties:
+        zoneId:
+          type: string
+          maxLength: 128
+        name:
+          type: string
+        totalCapacity:
+          type: integer
+          format: int64
+          minimum: 0
+    ParkingLevelLegacyDef:
+      type: object
+      required:
+        - levelId
+        - name
+      properties:
+        levelId:
+          type: string
+          maxLength: 128
+        name:
+          type: string
+        twoWheelerCapacity:
+          type: integer
+          minimum: 0
+        fourWheelerCapacity:
+          type: integer
+          minimum: 0
+    ParkingEntitlementRatiosDef:
+      type: object
+      properties:
+        twoWheelerSftPerSlot:
+          type: integer
+          format: int64
+          minimum: 1
+        fourWheelerSftPerSlot:
+          type: integer
+          format: int64
+          minimum: 1
+    BuildingConfigReadPayload:
+      type: object
+      properties:
+        gates:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/GateDef'
+        floors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FloorDef'
+        facilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacilityDef'
+        parkingZones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingZoneMaster'
+        blocks:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/BuildingBlockRead'
+        parkingMasterZones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingMasterZoneDef'
+        parkingLevelsLegacy:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingLevelLegacyDef'
+        parkingEntitlementRatios:
+          $ref: '#/components/schemas/ParkingEntitlementRatiosDef'
+    BuildingConfigResponse:
+      allOf:
+        - type: object
+          required:
+            - buildingId
+            - configVersion
+          properties:
+            buildingId:
+              $ref: '#/components/schemas/Uuid'
+            configVersion:
+              type: integer
+              format: int64
+        - $ref: '#/components/schemas/BuildingConfigReadPayload'
+    BuildingBlockConfig:
+      type: object
+      required:
+        - blockId
+        - blockName
+        - targetBuiltUpSft
+        - numberOfFloors
+        - parkingCount
+        - commonAreas
+        - structuralFloors
+        - occupiedRows
+        - totalSft
+      properties:
+        blockId:
+          type: string
+          maxLength: 128
+        blockName:
+          type: string
+        targetBuiltUpSft:
+          type: number
+          minimum: 0
+        numberOfFloors:
+          type: integer
+          minimum: 0
+        parkingCount:
+          type: integer
+          minimum: 0
+        commonAreas:
+          type: boolean
+        structuralFloors:
+          type: array
+          items:
+            $ref: '#/components/schemas/StructuralFloorWritable'
+        occupiedRows:
+          type: array
+          items:
+            $ref: '#/components/schemas/OccupiedFloorRowDef'
+        totalSft:
+          type: number
+          minimum: 0
+    BuildingConfigPayload:
+      type: object
+      properties:
+        gates:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/GateDef'
+        floors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FloorDef'
+        facilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacilityDef'
+        parkingZones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingZoneMaster'
+        blocks:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/BuildingBlockConfig'
+        parkingMasterZones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingMasterZoneDef'
+        parkingLevelsLegacy:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingLevelLegacyDef'
+        parkingEntitlementRatios:
+          $ref: '#/components/schemas/ParkingEntitlementRatiosDef'
+    SpaceRow:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        spaceCode:
+          type: string
+          nullable: true
+        blockId:
+          type: string
+          nullable: true
+        floorId:
+          $ref: '#/components/schemas/UuidNullable'
+        floorName:
+          type: string
+          nullable: true
+        label:
+          type: string
+        areaSqft:
+          type: number
+          nullable: true
+        kind:
+          type: string
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+    CreateSpaceRequest:
+      type: object
+      required:
+        - label
+        - kind
+      properties:
+        floorId:
+          $ref: '#/components/schemas/UuidNullable'
+        floorName:
+          type: string
+          nullable: true
+        blockId:
+          type: string
+          nullable: true
+        spaceCode:
+          type: string
+          nullable: true
+        label:
+          type: string
+        areaSqft:
+          type: number
+          nullable: true
+        kind:
+          type: string
+    PatchSpaceRequest:
+      type: object
+      minProperties: 1
+      properties:
+        floorId:
+          $ref: '#/components/schemas/UuidNullable'
+        floorName:
+          type: string
+          nullable: true
+        blockId:
+          type: string
+          nullable: true
+        spaceCode:
+          type: string
+          nullable: true
+        label:
+          type: string
+          nullable: true
+        areaSqft:
+          type: number
+          nullable: true
+        kind:
+          type: string
+          nullable: true
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+    BulkUpsertSpaceItem:
+      type: object
+      minProperties: 1
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidNullable'
+        spaceCode:
+          type: string
+          nullable: true
+        blockId:
+          type: string
+          nullable: true
+        floorId:
+          $ref: '#/components/schemas/UuidNullable'
+        floorName:
+          type: string
+          nullable: true
+        label:
+          type: string
+        areaSqft:
+          type: number
+          nullable: true
+        kind:
+          type: string
+    BulkUpsertSpacesRequest:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/BulkUpsertSpaceItem'
+    BulkUpsertSpacesResponse:
+      type: object
+      required:
+        - upsertedCount
+        - spaceIds
+      properties:
+        upsertedCount:
+          type: integer
+        spaceIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+    BuildingSetupStep1:
+      type: object
+      required:
+        - buildingName
+        - buildingType
+        - address
+      properties:
+        buildingName:
+          type: string
+        buildingType:
+          type: string
+          enum:
+            - SINGLE_BLOCK
+            - MULTI_BLOCK
+        address:
+          $ref: '#/components/schemas/BuildingAddress'
+    BuildingSetupStep2Manual:
+      type: object
+      required:
+        - mode
+        - blockCount
+        - blockNames
+        - floorsPerBlock
+        - numGates
+        - gateNames
+        - parkingLevels
+        - commonAreas
+      properties:
+        mode:
+          type: string
+          enum:
+            - manual
+        blockCount:
+          type: integer
+        blockNames:
+          type: array
+          items:
+            type: string
+        floorsPerBlock:
+          type: integer
+        numGates:
+          type: integer
+        gateNames:
+          type: array
+          items:
+            type: string
+        parkingLevels:
+          type: integer
+        commonAreas:
+          type: boolean
+    BuildingSetupUploadRow:
+      type: object
+      required:
+        - blockName
+        - floors
+        - areaSft
+        - gate
+      properties:
+        blockName:
+          type: string
+        floors:
+          type: integer
+        areaSft:
+          type: number
+        gate:
+          type: string
+    BuildingSetupStep2Upload:
+      type: object
+      required:
+        - mode
+        - fileName
+        - blocks
+        - gateNames
+        - parkingLevels
+        - commonAreas
+        - rawRows
+      properties:
+        mode:
+          type: string
+          enum:
+            - upload
+        fileName:
+          type: string
+        blocks:
+          type: array
+          items:
+            type: object
+            required:
+              - blockName
+              - floorCount
+              - totalArea
+              - gates
+            properties:
+              blockName:
+                type: string
+              floorCount:
+                type: integer
+              totalArea:
+                type: number
+              gates:
+                type: array
+                items:
+                  type: string
+        gateNames:
+          type: array
+          items:
+            type: string
+        parkingLevels:
+          type: integer
+        commonAreas:
+          type: boolean
+        rawRows:
+          type: array
+          items:
+            $ref: '#/components/schemas/BuildingSetupUploadRow'
+    BuildingSetupDraft:
+      type: object
+      required:
+        - version
+        - buildingId
+        - step1
+      properties:
+        version:
+          type: integer
+          enum:
+            - 1
+        buildingId:
+          $ref: '#/components/schemas/Uuid'
+        step1:
+          $ref: '#/components/schemas/BuildingSetupStep1'
+        step2:
+          type: object
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/BuildingSetupStep2Manual'
+            - $ref: '#/components/schemas/BuildingSetupStep2Upload'
+    SetupDraftResponse:
+      type: object
+      required:
+        - draft
+      properties:
+        draft:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/BuildingSetupDraft'
+    TenantSummary:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        legalName:
+          type: string
+        onboardingState:
+          type: string
+        primaryContactEmail:
+          type: string
+          format: email
+          nullable: true
+    CreateTenantRequest:
+      type: object
+      required:
+        - legalName
+        - requestedSpaceIds
+      properties:
+        legalName:
+          type: string
+        primaryContactEmail:
+          type: string
+          format: email
+          nullable: true
+        requestedSpaceIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+    TenantDetail:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        buildingId:
+          $ref: '#/components/schemas/Uuid'
+        legalName:
+          type: string
+        onboardingState:
+          type: string
+        spaceAllocations:
+          type: array
+          items:
+            type: object
+            properties:
+              spaceId:
+                $ref: '#/components/schemas/Uuid'
+              effectiveFrom:
+                type: string
+                format: date
+              effectiveTo:
+                type: string
+                format: date
+                nullable: true
+        version:
+          type: integer
+    PatchTenantRequest:
+      type: object
+      properties:
+        expectedVersion:
+          type: integer
+        legalName:
+          type: string
+          nullable: true
+        primaryContactEmail:
+          type: string
+          format: email
+          nullable: true
+        spaceAllocations:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              spaceId:
+                $ref: '#/components/schemas/Uuid'
+              effectiveFrom:
+                type: string
+                format: date
+              effectiveTo:
+                type: string
+                format: date
+                nullable: true
+    TenantTransitionRequest:
+      type: object
+      required:
+        - command
+      properties:
+        command:
+          type: string
+          enum:
+            - SUBMIT_FOR_REVIEW
+            - ACTIVATE
+            - SUSPEND
+            - VACATE
+        reason:
+          type: string
+          nullable: true
+    ParkingTenantEntitlements:
+      type: object
+      required:
+        - tenantId
+        - allocatedSlots
+        - breakdown
+        - version
+      properties:
+        tenantId:
+          $ref: '#/components/schemas/Uuid'
+        allocatedSlots:
+          type: integer
+          format: int64
+          minimum: 0
+        breakdown:
+          type: array
+          items:
+            type: object
+            required:
+              - zoneId
+              - slots
+            properties:
+              zoneId:
+                type: string
+                minLength: 1
+                maxLength: 128
+                description: References parking master zone (`parkingMasterZones[].zoneId` or migrated legacy id map)
+              slots:
+                type: integer
+                format: int64
+                minimum: 0
+        version:
+          type: integer
+          format: int64
+    ParkingEntitlementsEnvelope:
+      type: object
+      required:
+        - buildingId
+        - items
+      properties:
+        buildingId:
+          $ref: '#/components/schemas/Uuid'
+        items:
+          type: array
+          description: |
+            Empty when tenant has no rows. With `tenantId` query parameter: at most one matching tenant.
+            With query omitted: all tenants under the building with allocated parking facts.
+          items:
+            $ref: '#/components/schemas/ParkingTenantEntitlements'
+    ParkingAllocateRequest:
+      type: object
+      required:
+        - expectedVersion
+        - tenantId
+        - zoneId
+        - deltaSlots
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          description: Current ParkingTenantEntitlements.version for this tenant/building pairing
+        tenantId:
+          $ref: '#/components/schemas/Uuid'
+        zoneId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        deltaSlots:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+    ParkingReleaseRequest:
+      type: object
+      required:
+        - expectedVersion
+        - tenantId
+        - zoneId
+        - releaseSlots
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+        tenantId:
+          $ref: '#/components/schemas/Uuid'
+        zoneId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        releaseSlots:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+  responses:
+    DefaultError:
+      description: Error; problem+json body when available
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid SaaS bearer / assertion
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Authenticated but not permitted for resource/scope
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: Validation / semantic error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Optimistic lock or business conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
